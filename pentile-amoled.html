@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diamond PenTile AMOLED Simulator</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            background: #000000;
+            overflow: hidden;
+            font-family: "SF Mono", "Fira Code", "Cascadia Code", "Consolas", monospace;
+        }
+
+        body {
+            display: grid;
+            place-items: stretch;
+        }
+
+        #display-shell {
+            width: 100vw;
+            height: 100vh;
+            background: #000000;
+        }
+
+        #display {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: #000000;
+        }
+
+        /* ---- Panel toggle button ---- */
+        #panel-toggle {
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            z-index: 30;
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            background: rgba(0, 0, 0, 0.75);
+            border: 1px solid #333;
+            color: #999;
+            font-size: 16px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            backdrop-filter: blur(8px);
+        }
+
+        #panel-toggle:hover {
+            background: rgba(30, 30, 30, 0.9);
+            color: #ddd;
+            border-color: #555;
+        }
+
+        #panel-toggle.open {
+            left: 272px;
+        }
+
+        /* ---- Side panel ---- */
+        #sim-ui {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 20;
+            width: 260px;
+            height: 100vh;
+            background: rgba(8, 8, 10, 0.92);
+            border-right: 1px solid #1a1a1a;
+            color: #bbb;
+            font-size: 11px;
+            line-height: 1.3;
+            overflow-y: auto;
+            overflow-x: hidden;
+            transform: translateX(-100%);
+            transition: transform 0.25s ease;
+            backdrop-filter: blur(12px);
+            display: flex;
+            flex-direction: column;
+        }
+
+        #sim-ui.open {
+            transform: translateX(0);
+        }
+
+        #sim-ui::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        #sim-ui::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        #sim-ui::-webkit-scrollbar-thumb {
+            background: #333;
+            border-radius: 2px;
+        }
+
+        .panel-inner {
+            padding: 44px 12px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            flex: 1;
+        }
+
+        /* ---- Section headers ---- */
+        .section-header {
+            color: #666;
+            font-size: 9px;
+            font-weight: 600;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            padding: 10px 0 4px;
+            border-bottom: 1px solid #1a1a1a;
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .section-header:hover {
+            color: #999;
+        }
+
+        .section-header .arrow {
+            font-size: 8px;
+            transition: transform 0.15s;
+        }
+
+        .section-header.collapsed .arrow {
+            transform: rotate(-90deg);
+        }
+
+        .section-body {
+            padding: 6px 0;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            overflow: hidden;
+            transition: max-height 0.2s ease, opacity 0.2s ease;
+            max-height: 600px;
+            opacity: 1;
+        }
+
+        .section-body.collapsed {
+            max-height: 0;
+            opacity: 0;
+            padding: 0;
+        }
+
+        /* ---- Form rows ---- */
+        .row {
+            display: grid;
+            grid-template-columns: 72px 1fr;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .row label {
+            color: #777;
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        .row select,
+        .row input[type="text"],
+        .row input[type="number"] {
+            width: 100%;
+            background: #0c0c0c;
+            color: #ccc;
+            border: 1px solid #222;
+            border-radius: 4px;
+            padding: 4px 6px;
+            font: inherit;
+            font-size: 11px;
+            outline: none;
+            transition: border-color 0.15s;
+        }
+
+        .row select:focus,
+        .row input:focus {
+            border-color: #444;
+        }
+
+        .row select {
+            cursor: pointer;
+        }
+
+        /* ---- Range slider ---- */
+        .slider-row {
+            display: grid;
+            grid-template-columns: 72px 1fr 36px;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .slider-row label {
+            color: #777;
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        .slider-row input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            background: #222;
+            border-radius: 2px;
+            outline: none;
+        }
+
+        .slider-row input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #666;
+            cursor: pointer;
+            border: none;
+            transition: background 0.15s;
+        }
+
+        .slider-row input[type="range"]::-webkit-slider-thumb:hover {
+            background: #999;
+        }
+
+        .slider-row input[type="range"]::-moz-range-thumb {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #666;
+            cursor: pointer;
+            border: none;
+        }
+
+        .slider-val {
+            color: #999;
+            font-size: 10px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ---- Button rows ---- */
+        .btn-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            padding: 2px 0;
+        }
+
+        .btn-row-single {
+            padding: 2px 0;
+        }
+
+        button {
+            background: #111;
+            color: #bbb;
+            border: 1px solid #282828;
+            border-radius: 4px;
+            padding: 5px 8px;
+            font: inherit;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.12s;
+            text-align: center;
+        }
+
+        button:hover {
+            background: #1a1a1a;
+            color: #ddd;
+            border-color: #444;
+        }
+
+        button:active {
+            background: #222;
+        }
+
+        button.primary {
+            background: #1a2a1a;
+            border-color: #2a4a2a;
+            color: #8c8;
+        }
+
+        button.primary:hover {
+            background: #223322;
+            color: #afa;
+        }
+
+        button.danger {
+            background: #2a1a1a;
+            border-color: #4a2a2a;
+            color: #c88;
+        }
+
+        button.danger:hover {
+            background: #332222;
+            color: #faa;
+        }
+
+        /* ---- Upload area ---- */
+        .upload-area {
+            border: 1px dashed #333;
+            border-radius: 6px;
+            padding: 8px;
+            text-align: center;
+            color: #555;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-size: 10px;
+            line-height: 1.4;
+        }
+
+        .upload-area:hover {
+            border-color: #555;
+            color: #888;
+            background: rgba(255,255,255,0.02);
+        }
+
+        .upload-area.dragover {
+            border-color: #8a8;
+            color: #8c8;
+            background: rgba(100,200,100,0.05);
+        }
+
+        #file-upload-input {
+            display: none;
+        }
+
+        /* ---- Quick buttons ---- */
+        .quick-btns {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            padding: 2px 0;
+        }
+
+        .quick-btn {
+            padding: 3px 7px;
+            font-size: 9px;
+            border-radius: 3px;
+            background: #0e0e0e;
+            border: 1px solid #1e1e1e;
+            color: #777;
+            cursor: pointer;
+            transition: all 0.12s;
+            white-space: nowrap;
+        }
+
+        .quick-btn:hover {
+            background: #1a1a1a;
+            color: #bbb;
+            border-color: #333;
+        }
+
+        .quick-btn.active {
+            background: #1a2a1a;
+            border-color: #2a4a2a;
+            color: #8c8;
+        }
+
+        /* ---- Status bar ---- */
+        #sim-status {
+            color: #555;
+            border-top: 1px solid #1a1a1a;
+            padding: 8px 12px;
+            font-size: 9px;
+            line-height: 1.5;
+            white-space: pre;
+            flex-shrink: 0;
+        }
+
+        /* ---- Mobile ---- */
+        @media (max-width: 500px) {
+            #sim-ui {
+                width: 100vw;
+            }
+
+            #panel-toggle.open {
+                left: calc(100vw - 38px);
+            }
+
+            .row {
+                grid-template-columns: 60px 1fr;
+            }
+
+            .slider-row {
+                grid-template-columns: 60px 1fr 32px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="display-shell">
+        <canvas id="display"></canvas>
+    </div>
+
+    <button id="panel-toggle" title="Toggle controls">&#9776;</button>
+
+    <div id="sim-ui">
+        <div class="panel-inner">
+            <!-- DISPLAY section -->
+            <div class="section-header" data-section="display">
+                <span class="arrow">&#9660;</span> Display
+            </div>
+            <div class="section-body" data-section="display">
+                <div class="row">
+                    <label for="mode-select">Mode</label>
+                    <select id="mode-select"></select>
+                </div>
+                <div class="row">
+                    <label for="fps-input">FPS</label>
+                    <input id="fps-input" type="number" min="1" max="60" step="1" value="12">
+                </div>
+                <div class="row">
+                    <label for="scale-mode">Scale</label>
+                    <select id="scale-mode">
+                        <option value="auto" selected>Auto density</option>
+                        <option value="manual">Manual pitch</option>
+                    </select>
+                </div>
+                <div class="row" id="manual-scale-row" style="display: none;">
+                    <label for="pixel-scale-input">Pitch</label>
+                    <input id="pixel-scale-input" type="number" min="2" max="24" step="0.5" value="8">
+                </div>
+            </div>
+
+            <!-- BRIGHTNESS section -->
+            <div class="section-header" data-section="brightness">
+                <span class="arrow">&#9660;</span> Brightness
+            </div>
+            <div class="section-body" data-section="brightness">
+                <div class="slider-row">
+                    <label for="active-brightness">Active</label>
+                    <input id="active-brightness" type="range" min="0" max="100" step="1" value="100">
+                    <span class="slider-val" id="active-brightness-val">100%</span>
+                </div>
+                <div class="slider-row">
+                    <label for="inactive-brightness">Off-pixel</label>
+                    <input id="inactive-brightness" type="range" min="0" max="50" step="1" value="4">
+                    <span class="slider-val" id="inactive-brightness-val">4%</span>
+                </div>
+                <div class="slider-row">
+                    <label for="bloom-slider">Bloom</label>
+                    <input id="bloom-slider" type="range" min="0" max="100" step="1" value="0">
+                    <span class="slider-val" id="bloom-slider-val">0%</span>
+                </div>
+            </div>
+
+            <!-- MEDIA section -->
+            <div class="section-header" data-section="media">
+                <span class="arrow">&#9660;</span> Media
+            </div>
+            <div class="section-body" data-section="media">
+                <div class="row">
+                    <label for="media-path-input">Path</label>
+                    <input id="media-path-input" type="text" placeholder="assets/demo.ppm">
+                </div>
+                <div class="quick-btns" id="media-quick-btns">
+                    <button class="quick-btn" data-path="assets/demo.ppm">demo.ppm</button>
+                    <button class="quick-btn" data-path="assets/demo.png">demo.png</button>
+                    <button class="quick-btn" data-path="assets/demo.gif">demo.gif</button>
+                </div>
+                <div class="row">
+                    <label for="slide-seconds-input">Slide(s)</label>
+                    <input id="slide-seconds-input" type="number" min="1" max="60" step="1" value="3">
+                </div>
+                <div class="btn-row">
+                    <button id="browse-btn">Browse Files</button>
+                    <button id="slideshow-btn">Slideshow Dir</button>
+                </div>
+            </div>
+
+            <!-- UPLOAD section -->
+            <div class="section-header" data-section="upload">
+                <span class="arrow">&#9660;</span> Upload
+            </div>
+            <div class="section-body" data-section="upload">
+                <div class="upload-area" id="upload-area">
+                    Drop image/video here or click to browse
+                </div>
+                <input type="file" id="file-upload-input" accept="image/*,video/*,.ppm,.pgm,.pbm,.pnm">
+                <div id="upload-status" style="color:#555;font-size:9px;min-height:14px;"></div>
+            </div>
+
+            <!-- STREAM section -->
+            <div class="section-header" data-section="stream">
+                <span class="arrow">&#9660;</span> Stream
+            </div>
+            <div class="section-body" data-section="stream">
+                <div class="btn-row">
+                    <button id="stream-toggle" class="primary">Stop Stream</button>
+                    <button id="snapshot-btn">Static Test</button>
+                </div>
+            </div>
+
+            <!-- ASSET BROWSER (hidden by default, toggled by browse) -->
+            <div class="section-header" data-section="browser" style="display:none;">
+                <span class="arrow">&#9660;</span> Files
+            </div>
+            <div class="section-body" data-section="browser" id="asset-browser" style="display:none;">
+                <div id="browser-path" style="color:#555;font-size:9px;padding:2px 0;"></div>
+                <div id="browser-list" style="display:flex;flex-direction:column;gap:2px;max-height:200px;overflow-y:auto;"></div>
+            </div>
+        </div>
+
+        <div id="sim-status">starting...</div>
+    </div>
+
+    <script src="./src/config.js"></script>
+    <script src="./src/frame-buffer.js"></script>
+    <script src="./src/diamond-pentile-geometry.js"></script>
+    <script src="./src/amoled-renderer.js"></script>
+    <script src="./src/patterns.js"></script>
+    <script src="./src/backend-client.js"></script>
+    <script src="./src/app.js"></script>
+</body>
+</html>

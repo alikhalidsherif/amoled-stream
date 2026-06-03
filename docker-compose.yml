@@ -1,0 +1,19 @@
+services:
+  amoled-sim:
+    container_name: amoled-sim
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ./assets:/app/assets
+      - ./src:/app/src
+      - ./pentile-amoled.html:/app/pentile-amoled.html
+    ports:
+      - "8050:8000"
+    restart: unless-stopped
+    networks:
+      - npm-network
+
+networks:
+  npm-network:
+    external: true
